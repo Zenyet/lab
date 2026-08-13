@@ -23,3 +23,8 @@ eval-results.json
 .DS_Store
 .idea/
 .vscode/
+
+# SDD 过程脚手架：任务 brief / 实现报告 / 评审包，以及为对齐设计而从
+# beautifului.dev 提取的 19 个参考组件源码。这些是开发过程的副产品，不是产物；
+# 那批第三方代码作者授权了「免费给开发者用」，但没必要由本仓库转手分发。
+.superpowers/

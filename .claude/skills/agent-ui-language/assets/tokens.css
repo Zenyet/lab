@@ -1,0 +1,97 @@
+/*
+  Agent UI Language — Design Tokens
+  暗色为默认态，:root 定义暗色，.light 覆盖为浅色。
+  仅替换 --accent 即可换品牌色，其余灰阶/状态色语义建议保持不变。
+*/
+
+:root {
+  /* ---- Background layers ---- */
+  --bg-canvas: #0b0c0f;
+  --bg-surface: #131417;
+  --bg-surface-2: #1b1d22;
+  --bg-overlay: #202329;
+
+  /* ---- Borders ---- */
+  --border-subtle: #2a2d34;
+  --border-strong: #383b44;
+
+  /* ---- Text ---- */
+  --text-primary: #edeef0;
+  --text-secondary: #9a9da6;
+  --text-tertiary: #62656e;
+  --text-disabled: #43454c;
+
+  /* ---- Accent (品牌色，按需替换) ---- */
+  --accent: #6c7bff;
+  --accent-muted: rgba(108, 123, 255, 0.1);
+  --accent-hover: #7d8bff;
+
+  /* ---- Semantic state colors ---- */
+  --state-running: #e8b339;
+  --state-running-muted: rgba(232, 179, 57, 0.12);
+  --state-success: #3fbe6b;
+  --state-success-muted: rgba(63, 190, 107, 0.12);
+  --state-error: #e5544d;
+  --state-error-muted: rgba(229, 84, 77, 0.12);
+  --state-attention: var(--accent);
+  --state-attention-muted: var(--accent-muted);
+
+  /* ---- Diff-specific (7节 diff 表格) ---- */
+  --diff-add-bg: rgba(63, 190, 107, 0.1);
+  --diff-remove-bg: rgba(229, 84, 77, 0.1);
+  --diff-modify-bg: rgba(232, 179, 57, 0.1);
+
+  /* ---- Radius ---- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 999px;
+
+  /* ---- Spacing scale (4px base) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ---- Shadows (仅用于悬浮层，常驻面板用边框) ---- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.32);
+
+  /* ---- Typography ---- */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  --text-xs: 11px;
+  --text-sm: 13px; /* 界面默认基准 */
+  --text-base: 14px;
+  --text-md: 15px; /* 智能体正文阅读区 */
+  --text-lg: 18px;
+
+  --leading-ui: 1.4;
+  --leading-reading: 1.6;
+
+  /* ---- Electron chrome ---- */
+  --titlebar-height: 38px;
+  --titlebar-inset-left: 78px; /* macOS 红绿灯安全距离 */
+}
+
+.light {
+  --bg-canvas: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f2f3f5;
+  --bg-overlay: #ffffff;
+
+  --border-subtle: #e4e5e9;
+  --border-strong: #d3d5db;
+
+  --text-primary: #17181c;
+  --text-secondary: #6b6e76;
+  --text-tertiary: #9a9da6;
+  --text-disabled: #c2c4c9;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
