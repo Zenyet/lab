@@ -4,13 +4,6 @@
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "electron",
-      "esbuild",
-      "electron-winstaller"
-    ]
-  },
   "build": {
     "appId": "com.smallest-agent.app",
     "productName": "Smallest Agent",
@@ -62,12 +55,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "dev:electron": "electron-vite dev",
+    "dev:electron": "install-electron && electron-vite dev",
     "build:electron": "electron-vite build",
-    "preview:electron": "electron-vite preview",
+    "preview:electron": "install-electron && electron-vite preview",
     "package:mac": "electron-vite build && electron-builder --mac",
     "package:win": "electron-vite build && electron-builder --win",
-    "package:linux": "electron-vite build && electron-builder --linux"
+    "package:linux": "electron-vite build && electron-builder --linux",
+    "check": "pnpm typecheck && pnpm test && pnpm build:electron",
+    "jev:smoke": "tsx scripts/jev.ts smoke",
+    "jev:eval": "tsx scripts/jev.ts eval"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
@@ -78,6 +74,7 @@
     "@huggingface/transformers": "^4.2.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@modelcontextprotocol/server-filesystem": "^2026.1.14",
+    "@typesafe-ai/sdk": "0.6.0",
     "ai": "^6.0.205",
     "dotenv": "^17.4.2",
     "electron-store": "^11.0.2",
@@ -103,5 +100,10 @@
     "typescript": "^6.0.3",
     "vite": "^7.3.6",
     "vitest": "^4.1.9"
+  },
+  "packageManager": "pnpm@11.19.0",
+  "engines": {
+    "node": "^22.22.1 || ^24.0.0",
+    "pnpm": "11.19.0"
   }
 }

@@ -98,7 +98,7 @@ it('真实 Runner 使用只读工具生成成果、持久化对话，忽略外�
     resolveAgent: () => ({ id: 'writer', name: 'writer', tools: ['write_file'] }),
     fsPool: { forDir: async () => fs, disposeAll: async () => {} },
     buildCallModel: (config, tools) => {
-      expect(Object.keys(tools)).toEqual(['read_file'])
+      expect(Object.keys(tools)).toEqual(['read_file', 'read_context_result'])
       expect(config.nativeSearch).toBeUndefined()
       return async () => ++calls === 1
         ? { text: '', toolCalls: [{ id: 'read-1', name: 'read_file', args: { path: join(project.dir, 'README.md') } }] }

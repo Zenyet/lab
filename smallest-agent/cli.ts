@@ -1,3 +1,10 @@
+import { loadDecisionConfig } from './src/decision/config'
+import { createDecisionService } from './src/decision/service'
+import { verifyWithDecision, shouldExtractWithDecision } from './src/decision/policy'
+import { randomUUID } from 'node:crypto'
+import { userMessage } from './src/attachments'
+import { createContextManager } from './src/memory/context'
+import { requestFingerprint, cacheRequestAllowed } from './src/model-request'
 // ============================================================================
 // cli.ts —— 项目主入口（pnpm dev "你的问题"）
 // ----------------------------------------------------------------------------
@@ -24,7 +31,6 @@ import { runAgent, type TurnInfo } from './src/agent'
 import { printTurn } from './src/trace'
 import { createJsonSessionStore } from './src/memory/store'
 import { makeSummarizer } from './src/memory/summarize'
-import { compactMessages } from './src/memory/compact'
 import { loadMcpToolsFromServers } from './src/mcp/client'
 import { makeVerifier } from './src/verify'
 import { makeRememberTool } from './src/tools/remember'
@@ -46,6 +52,9 @@ async function main() {
   // ============================================================
 
   const config = loadConfig()
+  const decision = createDecisionService(loadDecisionConfig(), randomUUID())
+  const background = new AbortController()
+  const cancelBackground = () => background.abort()
 
   // --- RAG：构建向量索引 ---
   // makeEmbedder 是耗时操作（可能下载模型），buildNotesIndex 把 notesDir 下所有
@@ -97,7 +106,7 @@ async function main() {
       projectScope,
     })
 
-    const registry = {
+    let registry = {
       ...mcpTools,
       [searchTool.name]: searchTool,
       [rememberTool.name]: rememberTool,
@@ -128,15 +137,15 @@ async function main() {
         makeCallModel({ ...config, model }, registry, config.stream ? onText : undefined),
         { retries: config.maxRetries },
       )
-      if (cache) cm = withCache(cm, cache, model, () => console.error('🟢 LLM 缓存命中（省 token）'))
+      if (cache) cm = withCache(cm, cache, requestFingerprint({ ...config, model }, registry), () => console.error('🟢 LLM 缓存命中（省 token）'), { enabled: cacheRequestAllowed(config) })
       return cm
     }
-    const primary = buildCallModel(config.model)
+    const primary = (messages: Message[], signal?: AbortSignal) => buildCallModel(config.model)(messages, signal)
     // 主备模型相同时直接复用，不必再套一层 withFallback（减少不必要的 try/catch 开销）。
     const callModel: CallModel =
       config.fallbackModel === config.model
         ? primary
-        : withFallback(primary, buildCallModel(config.fallbackModel), (err) =>
+        : withFallback(primary, (messages, signal) => buildCallModel(config.fallbackModel)(messages, signal), (err) =>
             console.error(
               `主模型失败，降级到 ${config.fallbackModel}：${err instanceof Error ? err.message : err}`,
             ),
@@ -148,9 +157,11 @@ async function main() {
     // onComplete 在 runAgent 返回后把本次完整对话（去掉 system 消息）存回文件。
     // 记忆 + 压缩
     const sessions = createJsonSessionStore(config.sessionsDir)
-    const history = await sessions.load(config.sessionId)
+    const user = userMessage(question)
+    const lease = await sessions.beginRun!(config.sessionId, randomUUID(), user)
+    const history = lease.history
     if (history.length) console.error(`已载入会话「${config.sessionId}」的 ${history.length} 条历史`)
-    const summarize = makeSummarizer(makeCallModel(config, {}))
+    const summarize = makeSummarizer(makeCallModel({ ...config, maxOutputTokens: 512 }, {}), Math.max(1, config.maxContextTokens - 512))
 
     const allFacts = getFacts()
     const relevantFacts = factsFor(allFacts, projectScope)
@@ -163,15 +174,23 @@ async function main() {
       systemPrompt: factsPrompt ? `${config.systemPrompt}\n\n${factsPrompt}` : config.systemPrompt,
     }
 
-    const compact = (messages: Message[]) =>
-      compactMessages(messages, {
-        maxTokens: config.maxContextTokens,
-        keepRecent: config.keepRecent,
-        summarize,
-      })
-    const onComplete = async (messages: Message[]) => {
-      // 过滤掉 system 消息再存储：system prompt 由 config 决定，不需要进历史文件
-      await sessions.save(config.sessionId, messages.filter((m) => m.role !== 'system'))
+    const controller = new AbortController()
+    const cancel = () => { controller.abort(); background.abort() }
+    process.once('SIGINT', cancel)
+    const manager = createContextManager(configWithFacts, registry, summarize, {
+      history, signal: controller.signal,
+      onCompact: (before, after) => console.error(`上下文已压缩（估算 ${before} → ${after} tokens）；历史原文保留`),
+    })
+    registry = manager.registry
+    config.maxOutputTokens = manager.outputTokens
+    let checkpoint = [...history, user]
+    const onCheckpoint = async (messages: Message[], context?: Message[]) => {
+      checkpoint = messages.filter((m) => m.role !== 'system')
+      await lease.checkpoint(checkpoint, 'running', context?.filter((m) => m.role !== 'system'))
+    }
+    const onComplete = async (messages: Message[], context?: Message[]) => {
+      checkpoint = messages.filter((m) => m.role !== 'system')
+      await lease.checkpoint(checkpoint, 'complete', context?.filter((m) => m.role !== 'system'))
     }
 
     // --- onTurn 回调：trace 打印 + 证据收集 ---
@@ -203,9 +222,17 @@ async function main() {
       config: configWithFacts,
       onTurn,
       history,
-      compact,
+      compact: manager.compact,
+      context: lease.context,
+      user,
+      signal: controller.signal,
+      onCheckpoint,
       onComplete,
-    })
+    }).catch(async (error) => {
+      await lease.checkpoint([...checkpoint, { role: 'assistant', content: controller.signal.aborted ? '_（已停止）_' : '_（运行失败，可继续提问）_' }], controller.signal.aborted ? 'cancelled' : 'failed')
+      throw error
+    }).finally(() => process.removeListener('SIGINT', cancel))
+    process.once('SIGINT', cancelBackground)
 
     // ============================================================
     // 【收尾】打印答案（非流式）→ verifier 核查 → 关闭 MCP 连接
@@ -229,14 +256,15 @@ async function main() {
     if (
       config.autoExtractFacts !== false &&
       !toolsUsed.has('remember') &&
-      question.trim().length >= 12
+      await shouldExtractWithDecision(decision, { userMessage: question, answer, existing: factsFor(getFacts(), projectScope) }, question.trim().length >= 12, background.signal)
     ) {
       try {
         const found = await makeExtractor(makeCallModel(config, {}))({
           userMessage: question,
           answer,
-          existing: getFacts(),
-        })
+          existing: factsFor(getFacts(), projectScope),
+        }, background.signal)
+        background.signal.throwIfAborted()
         for (const f of found) {
           rememberFact({
             key: f.key,
@@ -255,7 +283,7 @@ async function main() {
     }
 
     if (evidence.length > 0) {
-      const verdict = await makeVerifier(makeCallModel(config, {}))({ question, answer, evidence })
+      const verdict = await verifyWithDecision(decision, { question, answer, evidence }, () => makeVerifier(makeCallModel(config, {}))({ question, answer, evidence }, background.signal), background.signal)
       if (verdict.grounded) {
         console.error('\n✅ 核查：答案被证据支撑')
       } else {
@@ -265,6 +293,7 @@ async function main() {
     }
   } finally {
     // 无论成功还是异常，都要关闭 MCP 子进程；否则进程会挂着不退出。
+    process.removeListener('SIGINT', cancelBackground)
     await mcp.close()
   }
 }

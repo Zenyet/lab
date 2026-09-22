@@ -17,6 +17,7 @@ import type { CallModel } from './types'
 
 // 裁判的最终结论：grounded 表示「答案被证据支撑」，issues 列出未被支撑的具体说法。
 export interface Verdict {
+  source?: 'jev' | 'llm'
   grounded: boolean
   issues: string[]
 }
@@ -54,8 +55,8 @@ export interface VerifyInput {
 // 工厂函数：给定一个 callModel，返回一个「验证器」函数。
 // 验证器把三者组装成裁判 prompt，调用模型，再解析 Verdict。
 // 用工厂而不是直接导出函数，是为了让 callModel 可注入（测试 / 换模型）。
-export function makeVerifier(callModel: CallModel): (input: VerifyInput) => Promise<Verdict> {
-  return async ({ question, answer, evidence }) => {
+export function makeVerifier(callModel: CallModel): (input: VerifyInput, signal?: AbortSignal) => Promise<Verdict> {
+  return async ({ question, answer, evidence }, signal) => {
     const prompt =
       `问题：${question}\n\n` +
       `证据（工具/检索返回，只能依据这些）：\n${evidence.join('\n---\n')}\n\n` +
@@ -68,7 +69,7 @@ export function makeVerifier(callModel: CallModel): (input: VerifyInput) => Prom
         content: '你是严格的事实核查裁判。只依据给定证据判断，不要用自己的知识补充。只输出 JSON。',
       },
       { role: 'user', content: prompt },
-    ])
+    ], signal)
     return parseVerdict(result.text)
   }
 }

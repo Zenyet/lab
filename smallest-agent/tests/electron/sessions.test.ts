@@ -77,11 +77,13 @@ describe('listSessions', () => {
     expect(await listSessions(dir)).toHaveLength(1)
   })
 
-  it('跳过内容损坏的会话文件而不是整个列表报错', async () => {
+  it('保留损坏会话的入口并标记错误，不影响其他会话', async () => {
     await write('good', [{ role: 'user', content: 'q' }])
     await writeFile(join(dir, 'broken.json'), '{not json', 'utf8')
     const list = await listSessions(dir)
-    expect(list.map((s) => s.id)).toEqual(['good'])
+    expect(list).toHaveLength(2)
+    expect(list.find((s) => s.id === 'good')?.title).toBe('q')
+    expect(list.find((s) => s.id === 'broken')?.title).toContain('读取失败')
   })
 
   it('按最近更新排序，最新的在前', async () => {

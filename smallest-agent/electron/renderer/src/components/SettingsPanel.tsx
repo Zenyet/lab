@@ -6,6 +6,7 @@ import { RESTART_KEYS, type SettingsStatus } from '../../../shared/settings'
 import { api } from '../api'
 import { AUTO_FIELDS, SECTIONS, label, type SectionId } from '../settings-fields'
 import { Icon } from './Icon'
+import { JevSettings } from './settings/JevSettings'
 import { ConnectionSettings } from './settings/ConnectionSettings'
 import { MemorySettings } from './settings/MemorySettings'
 import { SaveActions, SettingField, TechnicalFields } from './settings/SettingField'
@@ -73,6 +74,7 @@ export function SettingsPanel({ settings, activeSection, providers, onToggleProv
         <div className="st-field st-spaced"><span>搜索服务</span><SettingsSelect aria-label="搜索服务" value={searchService} onValueChange={setSearchService} options={[{ value: "BRAVE_API_KEY", label: "Brave Search" }, { value: "TAVILY_API_KEY", label: "Tavily" }]} /></div>
         {field(searchService)}<SaveActions names={[searchService]} form={form} />
         </section>
+        <JevSettings form={form} status={status} />
         <TechnicalFields names={['SUBAGENT', 'BRAVE_API_KEY', 'TAVILY_API_KEY']} />
       </div>}
       {visited.current.has('memory') && <div hidden={activeSection !== 'memory'}>

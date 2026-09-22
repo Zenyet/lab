@@ -9,6 +9,7 @@
 // 实际上可以在不同 Stage 中扩展（如 Stage 3 加了引用来源要求）。
 // ============================================================================
 
+import { loadDecisionConfig } from './decision/config'
 import type { Config, NativeSearch } from './types'
 
 // 系统提示：约束模型行为的「全局指令」，在每次 callModel 时作为首条 system 消息注入。
@@ -42,6 +43,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, options: { allo
     throw new Error('Missing DEEPSEEK_API_KEY（把 .env.example 复制成 .env 并填好）')
   }
   return {
+    decision: loadDecisionConfig(env),
     apiKey,
     baseURL: env.DEEPSEEK_BASE_URL ?? 'https://api.deepseek.com/v1',
     model: env.DEEPSEEK_MODEL ?? 'deepseek-chat',
@@ -57,7 +59,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, options: { allo
     // Stage 2 记忆：sessionId 决定读写哪个会话文件
     sessionId: env.SESSION_ID ?? 'default',
     sessionsDir: env.SESSIONS_DIR ?? './.sessions',
-    maxContextTokens: numFromEnv(env.MAX_CONTEXT_TOKENS, 2000, 'MAX_CONTEXT_TOKENS'),
+    maxContextTokens: numFromEnv(env.MAX_CONTEXT_TOKENS, 16384, 'MAX_CONTEXT_TOKENS'),
     keepRecent: numFromEnv(env.KEEP_RECENT, 6, 'KEEP_RECENT'),
     // fallbackModel 优先用独立变量，没设就跟主模型一样——退化成「不切换」
     fallbackModel: env.FALLBACK_MODEL ?? env.DEEPSEEK_MODEL ?? 'deepseek-chat',

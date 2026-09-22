@@ -28,6 +28,9 @@ export const CH = {
   getSettings: 'agent:get-settings',
   getSettingsStatus: 'agent:get-settings-status',
   checkConnection: 'agent:check-connection',
+  checkJev: 'agent:check-jev',
+  judgeJev: 'agent:judge-jev',
+  getJevStatus: 'agent:get-jev-status',
   selectNotesDirectory: 'agent:select-notes-directory',
   saveSettings: 'agent:save-settings',
   restartApp: 'agent:restart-app',
@@ -123,6 +126,7 @@ export const CH = {
 } as const
 
 export interface MessageChunkEvent {
+  notice?: string
   usage?: import('../../src/types').TokenUsage
   sessionId: string
   text: string // 增量 delta，不是全量
@@ -138,11 +142,14 @@ export interface ToolCallEvent {
 }
 
 export interface MessageCompleteEvent {
+  messageId?: string
   sessionId: string
   text: string // 完整答案，前端用它替换累积的 delta，保证最终一致
 }
 
 export interface VerdictEvent {
+  messageId?: string
+  source?: 'jev' | 'llm'
   sessionId: string
   grounded: boolean
   issues: string[]

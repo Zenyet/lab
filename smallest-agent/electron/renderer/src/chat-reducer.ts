@@ -16,12 +16,13 @@ import type {
 import { hydrateMessages } from './hydrate'
 
 export interface ChatMessage {
+  id?: string
   usages?: import('../../../src/types').TokenUsage[]
   role: 'user' | 'assistant'
   content: string
   contentParts?: ContentPart[]
   tools: ToolCallEvent[]
-  verdict?: { grounded: boolean; issues: string[] }
+  verdict?: { grounded: boolean; issues: string[]; source?: 'jev' | 'llm' }
   cacheHit?: boolean
   streaming: boolean
   /** 用户消息：发送时刻；助手消息：回复完成时刻。Date.now()。历史回放无此字段。 */
@@ -29,6 +30,7 @@ export interface ChatMessage {
 }
 
 export interface SessionChat {
+  notice?: string
   messages: ChatMessage[]
   running: boolean
   error?: { code: ErrorCode; message: string }
@@ -136,6 +138,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return update(state, action.sessionId, (chat) => ({
         ...chat,
         error: undefined,
+        notice: undefined,
         running: true,
         // 这一轮的起点。秒表读它而不是自己从挂载起数 —— 见 startedAt 的注释。
         startedAt: now,
@@ -193,6 +196,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       }))
 
     case 'chunk':
+      if (action.event.notice) return update(state, action.event.sessionId, (chat) => ({ ...chat, notice: action.event.notice }))
       return update(state, action.event.sessionId, (chat) =>
         withAssistant(chat, (m) => ({ ...m, content: m.content + action.event.text, ...(action.event.usage ? { usages: [...(m.usages ?? []), action.event.usage] } : {}), streaming: true })),
       )
@@ -206,7 +210,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const completedAt = Date.now()
       return update(state, action.event.sessionId, (chat) => ({
         // 用完整答案替换累积的 delta：流式可能丢字，以最终文本为准
-        ...withAssistant(chat, (m) => ({ ...m, content: action.event.text, streaming: false, timestamp: completedAt })),
+        ...withAssistant(chat, (m) => ({ ...m, id: action.event.messageId ?? m.id, content: action.event.text, streaming: false, timestamp: completedAt })),
         running: false,
         // 这一轮落定了。之后到达的 hydrate-running（快照可能拍摄于这之前）
         // 要被挡掉，否则会把 running 重新点亮而再没人来清 —— 见 settled 的注释。
@@ -218,12 +222,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     }
 
     case 'verdict':
-      return update(state, action.event.sessionId, (chat) =>
-        withAssistant(chat, (m) => ({
+      return update(state, action.event.sessionId, (chat) => {
+        if (action.event.messageId && chat.messages.at(-1)?.id !== action.event.messageId) return chat
+        return withAssistant(chat, (m) => ({
           ...m,
-          verdict: { grounded: action.event.grounded, issues: action.event.issues },
-        })),
-      )
+          verdict: { grounded: action.event.grounded, issues: action.event.issues, ...(action.event.source ? { source: action.event.source } : {}) },
+        }))
+      })
 
     case 'cache-hit':
       return update(state, action.event.sessionId, (chat) =>

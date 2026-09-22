@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { runAgent } from '../src/agent'
 import { loadConfig } from '../src/config'
-import type { ModelResult, ToolRegistry } from '../src/types'
+import type { Message, ModelResult, ToolRegistry } from '../src/types'
 import type { TurnInfo } from '../src/agent'
 
 const config = loadConfig({ DEEPSEEK_API_KEY: 'k' })
@@ -20,6 +20,19 @@ async function turnsFrom(results: ModelResult[], tools: ToolRegistry = {}) {
 }
 
 describe('服务端执行的工具要报告给界面', () => {
+  it('历史保留服务端观察，下一次请求视图不伪造本地调用', async () => {
+    let history: Message[] = []
+    let context: Message[] = []
+    await runAgent('搜索', {
+      config, tools: {},
+      callModel: async () => ({ text: '答案', toolCalls: [], serverToolCalls: [{ name: 'web_search', args: { query: 'q' }, output: '搜索证据' }] }),
+      onComplete: (messages, request) => { history = messages; context = request! },
+    })
+    expect(history.find((m) => m.role === 'tool')?.content).toBe('搜索证据')
+    expect(history.at(-1)?.content).toBe('答案')
+    expect(context.some((m) => m.toolCalls?.length || m.role === 'tool')).toBe(false)
+  })
+
   // ## 这一条锁的是一个真 bug
   //
   // DeepSeek 的 web_search 在服务端跑完，结果直接进响应。原来 llm.ts 把它

@@ -111,20 +111,20 @@ describe('派给子 agent 的设定', () => {
     const withTask: AgentDef[] = [{ id: 'x', name: '想派孙子的', tools: ['read_file', 'task'] }]
     const { tool, calls } = setup({ agents: withTask })
     await tool.run({ mode: 'single', agent: '想派孙子的', task: 'x' })
-    expect(Object.keys(calls[0].deps.tools)).toEqual(['read_file'])
+    expect(Object.keys(calls[0].deps.tools)).toEqual(['read_file', 'read_context_result'])
   })
 
   it('工具白名单生效', async () => {
     const { tool, calls } = setup()
     await tool.run({ mode: 'single', agent: '只读工', task: 'x' })
-    expect(Object.keys(calls[0].deps.tools)).toEqual(['read_file'])
+    expect(Object.keys(calls[0].deps.tools)).toEqual(['read_file', 'read_context_result'])
   })
 
   // 空白名单 = 全部可用，但仍然不含 task
   it('没设白名单时给全部工具（除了 task）', async () => {
     const { tool, calls } = setup()
     await tool.run({ mode: 'single', agent: '审查员', task: 'x' })
-    expect(Object.keys(calls[0].deps.tools).sort()).toEqual(['read_file', 'write_file'])
+    expect(Object.keys(calls[0].deps.tools).sort()).toEqual(['read_context_result', 'read_file', 'write_file'])
   })
 
   // ## 这一条是审批不被绕过的保证

@@ -10,11 +10,14 @@ import { join } from 'node:path'
 import { CH, type ProvidersView } from '../shared/channels'
 import { buildEnv } from './config-env'
 import { getSettings, saveSettings } from './settings-store'
-import { validateSettingsUpdate } from './settings-update'
+import { applySettingsUpdate, validateSettingsUpdate } from './settings-update'
+import { JEV_KEYS, decisionEnv } from '../../src/decision/settings'
+import { loadDecisionConfig } from '../../src/decision/config'
+import { decisionStatus, checkDecisionConnection, runDecisionPlayground } from '../../src/decision/status'
 import { checkConnection } from './connection-check'
 import { menuFor, type ContextTarget } from './context-menu'
 import { createAgentRunner, makeDefaultRunnerDeps, type AgentEmitter } from './agent-runner'
-import { truncateAtNthUser } from './truncate'
+import { truncateAtUser } from './truncate'
 import { listSessions, deleteSession, newSessionId } from './sessions'
 import { getProjectsState, setProjectsState } from './projects-store'
 import { getProvidersState, setProvidersState, providersStorePath } from './providers-store'
@@ -247,6 +250,10 @@ export function setupIpcHandlers(
     }
   })
   ipcMain.handle(CH.getSettings, () => getSettings())
+  const readDecisionConfig = () => loadDecisionConfig(decisionEnv(process.env, getSettings()))
+  ipcMain.handle(CH.getJevStatus, () => decisionStatus(readDecisionConfig()))
+  ipcMain.handle(CH.checkJev, () => checkDecisionConnection(readDecisionConfig()))
+  ipcMain.handle(CH.judgeJev, (_e, input: unknown) => runDecisionPlayground(readDecisionConfig(), input))
   ipcMain.handle(CH.checkConnection, (_e, vendorId: string) => checkConnection(vendorId, getSettings()))
   ipcMain.handle(CH.selectNotesDirectory, async () => {
     const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择笔记目录' })
@@ -256,6 +263,11 @@ export function setupIpcHandlers(
     const { valid, dropped, unset } = validateSettingsUpdate(raw, rawUnset)
     if (dropped.length > 0) {
       console.warn(`[settings] 跳过了未知的配置项: ${dropped.join(', ')}`)
+    }
+    if ([...Object.keys(valid), ...unset].some(key => JEV_KEYS.includes(key))) {
+      const candidate = applySettingsUpdate(getSettings(), valid, unset)
+      const decisionConfig = loadDecisionConfig(decisionEnv(process.env, candidate))
+      if (decisionConfig.error) throw new Error(decisionConfig.error)
     }
     const next = saveSettings(valid, unset)
     // 广播给所有窗口，不只回给发起这次 invoke 的那个。设置搬进独立窗口之后，
@@ -399,6 +411,7 @@ export function setupIpcHandlers(
       gate.cancelSession(id)
       await runner.settled(id)
     }
+    runner.cancel(id) // 包含前台已完成、仍在进行的核查/记忆任务。
     // 会话被删了，它名下悬着的审批请求也失去意义——不取消的话会占着串行锁直到超时。
     // 上面那个分支里已经调过一次，这里对没在跑的会话兜底；幂等，重复调用无害。
     gate.cancelSession(id)
@@ -439,10 +452,12 @@ export function setupIpcHandlers(
   // sessions.save 是整体覆写），砍完立刻被它写回来 —— 和删除正在跑的会话
   // 撞的是同一个坑（见上面 deleteSession 那段）。renderer 侧已经用
   // canEdit 挡了编辑入口，这里是主进程侧的兜底。
-  ipcMain.handle(CH.truncateSession, async (_e, id: string, nthUser: number) => {
+  ipcMain.handle(CH.truncateSession, async (_e, id: string, target: number | string) => {
     const store = createJsonSessionStore(paths.sessionsDir)
     if (runner.isBusy(id)) return store.load(id)
-    const truncated = truncateAtNthUser(await store.load(id), nthUser)
+    runner.cancel(id)
+    await runner.settled(id)
+    const truncated = truncateAtUser(await store.load(id), target)
     await store.save(id, truncated)
     return truncated
   })
@@ -570,6 +585,7 @@ export function setupIpcHandlers(
     // app 退出时要收掉那些 npx 子进程 —— 不收的话它们会变成孤儿进程留在
     // 系统里（stdio 的 stderr 是 inherit，父进程没了它们也不会自己退）
     disposeProviders: () => {
+      runner.cancelAll()
       providerRegistry.disposeAll()
       fsPool.disposeAll()
     },

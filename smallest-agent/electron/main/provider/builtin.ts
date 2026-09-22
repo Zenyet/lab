@@ -1,3 +1,5 @@
+import { createContextManager } from '../../../src/memory/context'
+import { modelContext } from '../../shared/model-context'
 import { ALL, CUSTOM_ID } from '../vendors'
 // ============================================================================
 // provider/builtin.ts —— 内置 agent：本仓库自己的 ReAct 循环
@@ -16,7 +18,7 @@ import { ALL, CUSTOM_ID } from '../vendors'
 // 见 acp.ts。
 // ============================================================================
 
-import { compactMessages, type Summarize } from '../../../src/memory/compact'
+import { type Summarize } from '../../../src/memory/compact'
 import { guardRegistry, type ApprovalGate, type GuardMode } from '../approval'
 import { withCancel } from '../cancel'
 import type { runAgent as realRunAgent, TurnInfo } from '../../../src/agent'
@@ -32,7 +34,7 @@ export interface BuiltinDeps {
     onText: (d: string) => void,
     onCacheHit: () => void,
   ) => CallModel
-  makeSummarize: (config: Config) => Summarize
+  makeSummarize: (config: Config, onUsage?: (usage: import('../../../src/types').TokenUsage) => void) => Summarize
   runAgent: typeof realRunAgent
   registry: ToolRegistry
   /** 写工具的审批闸口 */
@@ -70,14 +72,43 @@ export function createBuiltinProvider(deps: BuiltinDeps): Provider {
       // 所以它写文件同样要用户点确认。装饰之前注入的话，「派个子 agent 去
       // 改文件」就是一条绕过审批的旁路。
       const task = deps.makeTaskTool?.(guardedRegistry, req.config)
-      const registry: ToolRegistry = task
+      const initialRegistry: ToolRegistry = task
         ? { ...guardedRegistry, [task.name]: task }
         : guardedRegistry
+
+      const vendor = ALL.find((v) => v.baseUrl.replace(/\/+$/, '') === req.config.baseURL.replace(/\/+$/, ''))
+      const limits = vendor ? [req.config.model, req.config.fallbackModel].map((m) => modelContext(vendor.id, m) ?? Infinity) : [Infinity]
+      const limit = Math.min(...limits)
+      const config = { ...req.config, maxContextTokens: Math.min(req.config.maxContextTokens, limit ?? Infinity) }
+      const signal = req.token.signal()
+      const summaryUsages: import('../../../src/types').TokenUsage[] = []
+      const summarize = deps.makeSummarize(config, (usage) => {
+        summaryUsages.push(usage)
+        req.emit({ kind: 'usage', usage })
+      })
+      const persist = (messages: Message[]) => {
+        const filtered = messages.filter((m) => m.role !== 'system')
+        if (!summaryUsages.length) return filtered
+        // A stable checkpoint can end in a tool result. Keep summary usage on its assistant turn.
+        let index = filtered.length - 1
+        while (index >= req.history.length && filtered[index].role !== 'assistant') index--
+        if (index >= req.history.length) {
+          const message = filtered[index]
+          filtered[index] = { ...message, usages: [...(message.usages ?? (message.usage ? [message.usage] : [])), ...summaryUsages] }
+        }
+        return filtered
+      }
+      const manager = createContextManager(config, initialRegistry, summarize, {
+        history: req.history, signal,
+        onCompact: (before, after) => req.emit({ kind: 'notice', text: `上下文已压缩（估算 ${before} → ${after} tokens）；完整记录已保留` }),
+      })
+      config.maxOutputTokens = manager.outputTokens
+      const registry = manager.registry
 
       // 流式回调绑定本次请求 —— 这就是 callModel 必须请求级重建的原因
       let localCacheHit = false
       const callModel = deps.buildCallModel(
-        req.config,
+        config,
         registry,
         (text) => req.emit({ kind: 'delta', text }),
         () => { localCacheHit = true; req.emit({ kind: 'cache-hit' }) },
@@ -102,7 +133,6 @@ export function createBuiltinProvider(deps: BuiltinDeps): Provider {
         return { ...result, usage: sourced }
       }, req.token)
 
-      const summarize = deps.makeSummarize(req.config)
       const evidence: string[] = []
 
       // TurnInfo（src/agent.ts，冻结）不带时间戳。onTurn 在每轮的工具都跑完后才
@@ -114,23 +144,22 @@ export function createBuiltinProvider(deps: BuiltinDeps): Provider {
       const answer = await deps.runAgent(req.question, {
         callModel: cancellableCallModel,
         tools: registry,
-        config: req.config,
+        config,
+        signal,
         history: req.history,
+        context: req.context,
+        user: req.user,
+        onCheckpoint: (messages, context) => req.onCheckpoint?.(persist(messages), context?.filter((m) => m.role !== 'system')),
         attachments: req.attachments,
         token: req.token,
-        compact: (messages: Message[]) =>
-          compactMessages(messages, {
-            maxTokens: req.config.maxContextTokens,
-            keepRecent: req.config.keepRecent,
-            summarize,
-          }),
+        compact: manager.compact,
         // system prompt 由 config 决定，不进历史文件。
         //
         // 过滤放在这一层而不是 runner 里：system 是**这个循环自己注入的**，
         // 所以「它不算历史」这件事只有这里知道。ACP provider 那边压根不会
         // 产出 system 消息（历史在 CLI 自己那侧）。
-        onComplete: (messages: Message[]) =>
-          req.onComplete(messages.filter((m) => m.role !== 'system')),
+        onComplete: (messages: Message[], context?: Message[]) =>
+          req.onComplete(persist(messages), context?.filter((m) => m.role !== 'system')),
         onTurn: (info: TurnInfo) => {
           const elapsedMs = Date.now() - turnStartedAt
           turnStartedAt = Date.now()

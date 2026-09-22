@@ -66,6 +66,7 @@ export interface TokenUsage {
 }
 
 export interface Message {
+  id?: string
   usage?: TokenUsage
   usages?: TokenUsage[] // completed calls retained when a desktop turn is interrupted
   role: Role
@@ -165,9 +166,11 @@ export type ToolRegistry = Record<string, Tool>
 //   Stage 4+ → fallbackModel / maxRetries (重试/降级)
 //   Stage 4b → cacheEnabled / cacheDir / stream (缓存 + 流式)
 export interface Config {
+  decision?: import("./decision/config").DecisionConfig
   apiKey: string
   baseURL: string
   model: string
+  maxOutputTokens?: number
   temperature: number
   maxTurns: number
   systemPrompt: string

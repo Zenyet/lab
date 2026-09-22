@@ -71,6 +71,7 @@ export function hydrateMessages(history: Message[], sessionId: string): ChatMess
       // 用户消息前先把没归属的工具落地，否则它们会跨到下一轮对话里去
       flush()
       out.push({
+        ...(m.id ? { id: m.id } : {}),
         role: 'user',
         content: m.content,
         ...(m.contentParts?.length ? { contentParts: m.contentParts } : {}),

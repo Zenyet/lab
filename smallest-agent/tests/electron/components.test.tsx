@@ -246,7 +246,7 @@ describe('MessageBubble', () => {
 
   it('核查通过显示 ✅', () => {
     render(<MessageBubble message={msg({ verdict: { grounded: true, issues: [] } })} />)
-    expect(screen.getByText(/答案被证据支撑/)).toBeTruthy()
+    expect(screen.getByText(/LLM 核查：有证据支持/)).toBeTruthy()
   })
 
   it('核查存疑显示 ⚠️ 和问题列表', () => {

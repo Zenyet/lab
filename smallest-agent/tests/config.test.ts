@@ -17,7 +17,7 @@ describe('loadConfig', () => {
     expect(c.notesDir).toBe('./notes')
     expect(c.sessionId).toBe('default')
     expect(c.sessionsDir).toBe('./.sessions')
-    expect(c.maxContextTokens).toBe(2000)
+    expect(c.maxContextTokens).toBe(16384)
     expect(c.keepRecent).toBe(6)
     expect(c.fallbackModel).toBe('deepseek-chat')
     expect(c.maxRetries).toBe(2)

@@ -221,14 +221,17 @@ describe('FsToolsPool', () => {
   // ## 默认 specFor 的输出形状
 
   it('defaultFsSpec 返回官方 filesystem server 的命令行', async () => {
-    const pool = createFsToolsPool()
-    // 调一次触发 defaultFsSpec，从异常里看输出（测试不真起 npx）
-    try {
-      await pool.forDir('/tmp/test')
-    } catch {
-      // 起不来是预期的，我们只看 spec 的形状
-    }
-    // 这条测试的意义是**文档**：告诉读者默认实现长什么样
-    expect(true).toBe(true)
+    let specs: { command: string; args: string[] }[] = []
+    const pool = createFsToolsPool({
+      loadMcpToolsFromServers: async (input) => {
+        specs = input
+        return { tools: {}, close: async () => {} }
+      },
+    })
+    await pool.forDir('/tmp/spec-fixture')
+    expect(specs).toHaveLength(1)
+    expect(specs[0].args).toContain('/tmp/spec-fixture')
+    expect(JSON.stringify(specs[0])).toContain('server-filesystem')
+    await pool.disposeAll()
   })
 })

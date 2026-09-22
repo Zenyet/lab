@@ -2,6 +2,7 @@
 // 所以这里只负责把「用户在 UI 里填的东西」拼成 env 形状交给它。
 // 这是「零修改复用」的关键接缝之一。
 
+import { JEV_KEYS } from '../../src/decision/settings'
 import {
   CUSTOM_KEYS,
   DEFAULT_VENDOR,
@@ -85,6 +86,7 @@ export interface DesktopSettings {
 // gpui 那边的等价物是 render_vendor_picker：厂商的字段按 vendors::ALL
 // 动态生成，不在一张静态表里——这里同理，vendorKeyEnvs 是动态拼进来的。
 export const SETTING_KEYS = [
+  ...JEV_KEYS,
   'NOTES_DIR',
   'EMBEDDING_MODEL',
   'HF_ENDPOINT',

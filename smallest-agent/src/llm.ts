@@ -16,6 +16,7 @@ import { attachmentData, isTextAttachment, textAttachment } from './attachments'
 // ============================================================================
 
 import { generateText, streamText, tool } from 'ai'
+import { sdkToolSchema } from './model-request'
 import type { LanguageModel, ModelMessage } from 'ai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOpenAI } from '@ai-sdk/openai'
@@ -138,7 +139,7 @@ function makeResponsesCallModel(
   const sdkTools = Object.fromEntries(
     Object.values(registry).map((t) => [
       t.name,
-      tool({ description: t.description, inputSchema: t.parameters as any }),
+      tool({ description: t.description, inputSchema: sdkToolSchema(t.parameters) }),
     ]),
   )
 
@@ -177,6 +178,7 @@ function makeResponsesCallModel(
       const result = streamText({
         model,
         temperature: config.temperature,
+        maxOutputTokens: config.maxOutputTokens,
         messages: sdkMessages,
         tools: sdkTools as never,
         // 见下面非流式那处的注释 —— 两条路都要给，漏一条就有一半请求停不掉
@@ -194,6 +196,7 @@ function makeResponsesCallModel(
     const result = await generateText({
       model,
       temperature: config.temperature,
+        maxOutputTokens: config.maxOutputTokens,
       messages: sdkMessages,
       tools: sdkTools as never,
       // SDK 把它一路传到 fetch。这是唯一能真正中断进行中请求的机制 ——
@@ -356,7 +359,7 @@ export function makeCallModel(
   const sdkTools = Object.fromEntries(
     Object.values(registry).map((t) => [
       t.name,
-      tool({ description: t.description, inputSchema: t.parameters as any }),
+      tool({ description: t.description, inputSchema: sdkToolSchema(t.parameters) }),
     ]),
   )
 
@@ -384,6 +387,7 @@ export function makeCallModel(
       const result = streamText({
         model,
         temperature: config.temperature,
+        maxOutputTokens: config.maxOutputTokens,
         messages: sdkMessages,
         tools: sdkTools,
         abortSignal: signal,
@@ -396,6 +400,7 @@ export function makeCallModel(
     const result = await generateText({
       model,
       temperature: config.temperature,
+        maxOutputTokens: config.maxOutputTokens,
       messages: sdkMessages,
       tools: sdkTools,
       abortSignal: signal,

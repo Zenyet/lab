@@ -1,17 +1,11 @@
-// SessionStore（src/memory/store.ts）只有 load/save，没有 list ——
-// 会话列表是桌面端才需要的能力，所以放在 Electron 层，src/ 不动。
-import { readdir, readFile, stat, unlink } from 'node:fs/promises'
+import { createJsonSessionStore, decodeSession } from '../../src/memory/store'
+// 列表元信息由桌面端读取；写入和删除统一交给共享 SessionStore。
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Message } from '../../src/types'
 import type { SessionMeta } from '../shared/channels'
 
 const TITLE_MAX = 30
-
-// 和 store.ts 里的 safeId 同样的规则（那个函数没导出，这里复刻一份）：
-// 把非安全字符换成下划线，防止 "../../etc/passwd" 这类 id 跳出目录。
-function safeId(id: string): string {
-  return id.replace(/[^a-zA-Z0-9_-]/g, '_')
-}
 
 /**
  * 上下文压缩塞进历史最前面的那条摘要（src/memory/compact.ts:59）。
@@ -63,9 +57,10 @@ export async function listSessions(dir: string): Promise<SessionMeta[]> {
   let files: string[]
   try {
     files = await readdir(dir)
-  } catch {
+  } catch (error) {
     // 目录不存在 = 还没有任何会话（首次启动），返回空列表而不是报错
-    return []
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
   }
 
   const metas: SessionMeta[] = []
@@ -74,24 +69,25 @@ export async function listSessions(dir: string): Promise<SessionMeta[]> {
     const path = join(dir, file)
     try {
       const [raw, info] = await Promise.all([readFile(path, 'utf8'), stat(path)])
-      const messages = JSON.parse(raw) as Message[]
+      const messages = decodeSession(raw).messages
       metas.push({
         id: file.slice(0, -'.json'.length),
         title: sessionTitle(messages),
         updatedAt: info.mtimeMs,
       })
-    } catch {
-      // 单个文件坏了就跳过它，不要让整个列表打不开
-      continue
+    } catch (error) {
+      // 保留入口，打开时由 store 报告原文件及备份位置，避免损坏记录悄悄消失。
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      metas.push({
+        id: file.slice(0, -'.json'.length),
+        title: '会话读取失败（可检查备份）',
+        updatedAt: await stat(path).then((info) => info.mtimeMs).catch(() => 0),
+      })
     }
   }
   return metas.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function deleteSession(dir: string, id: string): Promise<void> {
-  try {
-    await unlink(join(dir, `${safeId(id)}.json`))
-  } catch {
-    // 文件本来就不在（重复点删除）—— 结果一致，不必报错
-  }
+  await createJsonSessionStore(dir).remove!(id)
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DesktopSettings } from '../../../../main/config-env'
 import { AUTO_FIELDS, BOOLEAN_FIELDS } from '../../settings-fields'
 import { numberError } from '../../../../shared/settings'
+import { SettingsSaveError } from '../../settings-save'
 
 export type SaveSettings = (patch: DesktopSettings, unset?: string[]) => Promise<unknown>
 export function useSettingsDraft(settings: DesktopSettings, onSave: SaveSettings) {
@@ -70,15 +71,16 @@ export function useSettingsDraft(settings: DesktopSettings, onSave: SaveSettings
           setFeedback('已保存')
           update()
         }
-      } catch {
+      } catch (error) {
+        const message = error instanceof SettingsSaveError ? error.message : '保存失败，请重试。'
         if (mounted.current) {
           const current = changed.filter(key => versions.current[key] === version[key])
           for (const key of current) if (BOOLEAN_FIELDS.has(key)) draft.current[key] = saved.current[key]
-          setErrors(old => ({ ...old, ...Object.fromEntries(current.map(key => [key, '保存失败，请重试。'])) }))
+          setErrors(old => ({ ...old, ...Object.fromEntries(current.map(key => [key, message])) }))
           setFeedback('保存失败，修改尚未完成。')
           update()
         }
-        throw new Error('保存失败，请重试。')
+        throw new Error(message)
       } finally {
         for (const key of changed) if (queuedValues.current.get(key)?.id === id) queuedValues.current.delete(key)
         if (mounted.current) setPending(n => n - 1)

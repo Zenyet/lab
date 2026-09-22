@@ -49,7 +49,7 @@ export type Extract = (input: {
   answer: string
   /** 已经记着的事实，用来避免重复抽取。 */
   existing: readonly Fact[]
-}) => Promise<ExtractedFact[]>
+}, signal?: AbortSignal) => Promise<ExtractedFact[]>
 
 const PROMPT = `你是一个事实抽取器。从下面的对话里找出**值得跨会话长期记住**的、关于用户或这个项目的事实。
 
@@ -96,9 +96,9 @@ const PROMPT = `你是一个事实抽取器。从下面的对话里找出**值�
  * 重试/降级，复用它比在这里重建一条链更对。makeSummarizer 是同一个手法。
  */
 export function makeExtractor(
-  callModel: (messages: Message[]) => Promise<ModelResult>,
+  callModel: (messages: Message[], signal?: AbortSignal) => Promise<ModelResult>,
 ): Extract {
-  return async ({ userMessage, answer, existing }) => {
+  return async ({ userMessage, answer, existing }, signal) => {
     // 已有事实压成一行一条，只给 key 和 value —— 作用域和时间戳对抽取
     // 没有帮助，反而占 token
     const known =
@@ -112,7 +112,7 @@ export function makeExtractor(
         role: 'user',
         content: `## 已知事实\n\n${known}\n\n## 这一轮的对话\n\n用户：${userMessage}\n\n助手：${answer}`,
       },
-    ])
+    ], signal)
     return parseExtracted(result.text)
   }
 }

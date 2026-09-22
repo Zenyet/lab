@@ -3,7 +3,7 @@ import { connectMcp, loadMcpTools, type McpToolClient } from '../src/mcp/client'
 
 describe('MCP integration (real stdio server)', () => {
   it('discovers and calls tools from mcp-server.ts', async () => {
-    const conn = await connectMcp({ command: 'npx', args: ['tsx', 'mcp-server.ts'] })
+    const conn = await connectMcp({ command: process.execPath, args: ['--import', 'tsx', 'mcp-server.ts'] })
     try {
       const tools = await loadMcpTools(conn.client as unknown as McpToolClient)
       const names = Object.keys(tools)
@@ -14,8 +14,10 @@ describe('MCP integration (real stdio server)', () => {
       const skills = await tools.list_skills.run({})
       expect(skills).toContain('summarize-notes')
 
-      const weather = await tools.get_weather.run({ city: '北京' })
-      expect(weather).toContain('北京')
+      // Exercise real stdio and argument transport without a live weather dependency.
+      const skill = await tools.get_skill.run({ name: 'summarize-notes' })
+      expect(skill).toContain('# 笔记总结技能')
+      expect(skill).toContain('TL;DR')
     } finally {
       await conn.close()
     }

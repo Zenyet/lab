@@ -1,4 +1,5 @@
 // 验证和约束逻辑单独成模块：ipc-handlers.ts 只做接线，这里的纯函数可被直接测试。
+import { decisionSettingError } from '../../src/decision/settings'
 import { SETTING_KEYS, type DesktopSettings } from './config-env'
 
 // 数字型设置：这些字段对应 src/config.ts 里的 numFromEnv 调用，
@@ -44,6 +45,8 @@ export function validateSettingsPatch(raw: unknown): ValidationResult {
     // 去掉纯空白：避免 '   ' 这种输入通过 buildEnv 的空串检查，实际上把配置项设成了空白。
     const trimmed = value.trim()
     if (trimmed === '') continue
+    const decisionError = decisionSettingError(key, trimmed)
+    if (decisionError) throw new Error(decisionError)
 
     // 数字型字段：必须能被 Number() 转成有限数，否则 src/config.ts 的 numFromEnv 会在启动时抛错，
     // 且因为值已经持久化，用户会被锁在启动失败状态（重启也救不回来）。在这里拦住。

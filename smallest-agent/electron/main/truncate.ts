@@ -37,3 +37,11 @@ export function truncateAtNthUser(history: Message[], nthUser: number): Message[
   // 没找到第 nthUser 条 user
   return history
 }
+
+/** Prefer a stable message ID; retain the ordinal fallback for legacy sessions. */
+export function truncateAtUser(history: Message[], target: number | string): Message[] {
+  if (typeof target === 'number') return truncateAtNthUser(history, target)
+  const index = history.findIndex((message) => message.id === target && message.role === 'user')
+  if (index < 0) throw new Error('消息已变化，请重新打开会话后再编辑')
+  return history.slice(0, index)
+}

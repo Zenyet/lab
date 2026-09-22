@@ -20,11 +20,14 @@ export const GROUPS: Partial<Record<SectionId, [string, string[]][]>> = {
   advanced: [['执行限制', ['MAX_TURNS', 'MAX_RETRIES']], ['上下文与采样', ['MAX_CONTEXT_TOKENS', 'KEEP_RECENT', 'TEMPERATURE']]],
 }
 const LABELS: Record<string, string> = {
+  TYPESAFE_API_KEY: 'TypeSafe API Key', TYPESAFE_DEFAULT_MODEL: 'Jev 模型', TYPESAFE_BASE_URL: 'TypeSafe 服务地址',
+  JEV_VERIFY_MODE: '答案核查', JEV_MEMORY_MODE: '记忆筛选', JEV_TIMEOUT_MS: 'Jev 超时（毫秒）',
+  JEV_RUN_BUDGET_USD: '单次预算（美元）', JEV_TOTAL_BUDGET_USD: '累计预算（美元）',
   CUSTOM_BASE_URL: '服务地址', CUSTOM_API_KEY: 'API Key', CUSTOM_MODELS: '模型清单', CUSTOM_SEARCH_TOOL: '服务端搜索工具',
   BRAVE_API_KEY: 'Brave Search API Key', TAVILY_API_KEY: 'Tavily API Key', NOTES_DIR: '笔记目录',
   EMBEDDING_MODEL: '嵌入模型', HF_ENDPOINT: '模型下载镜像', STREAM: '逐字显示回答', LLM_CACHE: '复用相同请求的答案',
   SUBAGENT: '允许拆分子任务', AUTO_EXTRACT_FACTS: '自动整理记忆', MAX_TURNS: '最大执行轮数',
-  MAX_RETRIES: '失败重试次数', MAX_CONTEXT_TOKENS: '历史压缩阈值', KEEP_RECENT: '保留最近消息', TEMPERATURE: '采样温度',
+  MAX_RETRIES: '失败重试次数', MAX_CONTEXT_TOKENS: '上下文预算', KEEP_RECENT: '保留最近消息', TEMPERATURE: '采样温度',
 }
 export function label(key: string) { return LABELS[key] ?? (key.endsWith('_API_KEY') ? 'API Key' : key) }
 const HINTS: Record<string, string> = {
@@ -32,10 +35,10 @@ const HINTS: Record<string, string> = {
   CUSTOM_MODELS: '填写服务支持的模型 ID，用逗号或换行分隔。', CUSTOM_SEARCH_TOOL: '仅在服务文档要求时填写。',
   NOTES_DIR: '留空使用启动环境或默认的 ./notes。', EMBEDDING_MODEL: '首次使用时可能需要下载模型。',
   HF_ENDPOINT: '使用默认下载源时可留空。', STREAM: '生成过程中即可阅读答案。',
-  LLM_CACHE: '请求内容一致时读取本地缓存，减少重复调用。', SUBAGENT: '允许把任务交给已配置的子 Agent，会增加模型用量。',
+  LLM_CACHE: '复用 15 分钟内的纯文本回答；工具、联网和明确时效请求不复用。', SUBAGENT: '允许把任务交给已配置的子 Agent，会增加模型用量。',
   AUTO_EXTRACT_FACTS: '整理长期偏好和项目约定；符合条件的对话会增加一次模型调用。',
   MAX_TURNS: '一次任务最多连续执行的轮数。', MAX_RETRIES: '临时网络错误的额外重试次数。',
-  MAX_CONTEXT_TOKENS: '估算 token 数超过阈值后压缩较早的历史。', KEEP_RECENT: '压缩时完整保留的最近消息条数。',
+  MAX_CONTEXT_TOKENS: '每轮估算的 token 预算，包含资料、工具与输出预留；默认 16384。', KEEP_RECENT: '优先保留的最近消息条数；超预算时按完整工具组缩减。',
   TEMPERATURE: '较低值更稳定；实际支持范围取决于服务。',
 }
 export function hint(key: string) { return HINTS[key] }

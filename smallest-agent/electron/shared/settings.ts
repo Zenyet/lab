@@ -1,9 +1,11 @@
+import { JEV_DEFAULTS, decisionSettingError } from '../../src/decision/settings'
 import type { DesktopSettings } from '../main/config-env'
 
 export const RESTART_KEYS = ['NOTES_DIR', 'EMBEDDING_MODEL', 'HF_ENDPOINT'] as const
 export const SETTING_DEFAULTS: DesktopSettings = {
+  ...JEV_DEFAULTS,
   STREAM: '1', LLM_CACHE: '1', SUBAGENT: '1', AUTO_EXTRACT_FACTS: '1',
-  MAX_TURNS: '10', MAX_RETRIES: '2', MAX_CONTEXT_TOKENS: '2000', KEEP_RECENT: '6',
+  MAX_TURNS: '10', MAX_RETRIES: '2', MAX_CONTEXT_TOKENS: '16384', KEEP_RECENT: '6',
   TEMPERATURE: '0', NOTES_DIR: './notes', EMBEDDING_MODEL: 'Xenova/multilingual-e5-small',
 }
 export const NUMBER_RULES: Record<string, { min: number; integer?: boolean; max?: number }> = {
@@ -12,6 +14,8 @@ export const NUMBER_RULES: Record<string, { min: number; integer?: boolean; max?
   TEMPERATURE: { min: 0, max: 2 },
 }
 export function numberError(key: string, value: string): string | undefined {
+  const decisionError = decisionSettingError(key, value)
+  if (decisionError) return decisionError
   const rule = NUMBER_RULES[key]
   if (!rule || !value.trim()) return
   const n = Number(value)

@@ -103,17 +103,17 @@ describe('自定义 agent 预设', () => {
   it('没绑 agent 时行为不变', async () => {
     const { seenPrompt, seenTools } = await ranWith(undefined)
     expect(seenPrompt).toBe(config.systemPrompt)
-    expect(seenTools).toEqual(['read_file', 'web_search', 'write_file'])
+    expect(seenTools).toEqual(['read_context_result', 'read_file', 'web_search', 'write_file'])
   })
 
   it('工具白名单生效，一个只读 agent 拿不到 write_file', async () => {
     const { seenTools } = await ranWith({ id: 'a', name: '只读', tools: ['read_file'] })
-    expect(seenTools).toEqual(['read_file'])
+    expect(seenTools).toEqual(['read_context_result', 'read_file'])
   })
 
   it('空白名单 = 全部可用', async () => {
     const { seenTools } = await ranWith({ id: 'a', name: 'n' })
-    expect(seenTools).toEqual(['read_file', 'web_search', 'write_file'])
+    expect(seenTools).toEqual(['read_context_result', 'read_file', 'web_search', 'write_file'])
   })
 
   // ## 顺序：先撤 web_search，再过白名单
@@ -125,7 +125,7 @@ describe('自定义 agent 预设', () => {
       { id: 'a', name: 'n', tools: ['read_file', 'web_search'] },
       { kind: 'enable-flag' },
     )
-    expect(seenTools).toEqual(['read_file'])
+    expect(seenTools).toEqual(['read_context_result', 'read_file'])
   })
 })
 
@@ -158,11 +158,11 @@ describe('厂商自带搜索时撤掉我们的 web_search', () => {
   }
 
   it('智谱那种（tool-type）撤掉 web_search', async () => {
-    expect(await toolsSeenBy({ kind: 'tool-type', toolType: 'web_search' })).toEqual(['fetch_url'])
+    expect(await toolsSeenBy({ kind: 'tool-type', toolType: 'web_search' })).toEqual(['fetch_url', 'read_context_result'])
   })
 
   it('通义那种（enable-flag）也撤', async () => {
-    expect(await toolsSeenBy({ kind: 'enable-flag' })).toEqual(['fetch_url'])
+    expect(await toolsSeenBy({ kind: 'enable-flag' })).toEqual(['fetch_url', 'read_context_result'])
   })
 
   // fetch_url 不撤：抓具体网址和搜索是两件事，服务端搜索不覆盖
@@ -173,11 +173,11 @@ describe('厂商自带搜索时撤掉我们的 web_search', () => {
   })
 
   it('没有自带搜索的厂商，两个都留着', async () => {
-    expect(await toolsSeenBy(undefined)).toEqual(['fetch_url', 'web_search'])
+    expect(await toolsSeenBy(undefined)).toEqual(['fetch_url', 'read_context_result', 'web_search'])
   })
 
   it('kind==="none" 等于没有', async () => {
-    expect(await toolsSeenBy({ kind: 'none' })).toEqual(['fetch_url', 'web_search'])
+    expect(await toolsSeenBy({ kind: 'none' })).toEqual(['fetch_url', 'read_context_result', 'web_search'])
   })
 })
 
@@ -236,7 +236,7 @@ describe('createAgentRunner', () => {
     )
     await runner.run('s1', '天气')
     expect(saved[0].some((m) => m.role === 'system')).toBe(false)
-    expect(saved[0]).toHaveLength(2)
+    expect(saved[0].map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
   })
 
   // ## 锁是按会话的，不是全局的
@@ -481,7 +481,8 @@ describe('createAgentRunner 的取消', () => {
       // 历史那条来自测试构造的假数据，本来就没有 timestamp
       { role: 'user', content: '上一轮' },
       // 这一轮的提问要带上时刻（取消路径也要打戳，见 runTurn 的 askedAt）
-      { role: 'user', content: '这次的提问', timestamp: expect.any(Number) },
+      { id: expect.any(String), role: 'user', content: '这次的提问', timestamp: expect.any(Number) },
+      { id: expect.any(String), role: 'assistant', content: '_（已停止）_', timestamp: expect.any(Number) },
     ])
   })
 

@@ -1,3 +1,4 @@
+import { JEV_DEFAULTS } from '../../src/decision/settings'
 import { describe, it, expect } from 'vitest'
 import { validateSettingsPatch, NUMERIC_SETTINGS, BOOLEAN_SETTINGS } from '../../electron/main/settings-validate'
 import { SETTING_KEYS } from '../../electron/main/config-env'
@@ -69,7 +70,7 @@ describe('validateSettingsPatch', () => {
     const boolean = BOOLEAN_SETTINGS
     const input: Record<string, string> = {}
     for (const key of SETTING_KEYS) {
-      input[key] = numeric.has(key) ? '3' : boolean.has(key) ? '1' : 'value'
+      input[key] = (JEV_DEFAULTS as Record<string, string>)[key] ?? (numeric.has(key) ? '3' : boolean.has(key) ? '1' : 'value')
     }
     const result = validateSettingsPatch(input)
     expect(result.dropped).toEqual([])

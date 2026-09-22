@@ -383,7 +383,7 @@ export const MessageBubble = memo(function MessageBubble({
                 {message.verdict &&
                   (message.verdict.grounded ? (
                     <span className="badge badge--ok flex items-center gap-1 rounded-full bg-green-tint px-2 py-0.5 text-[11.5px] text-green shadow-hairline">
-                      <Icon name="verified" size={11} /> 答案被证据支撑
+                      <Icon name="verified" size={11} /> {message.verdict.source === 'jev' ? 'Jev 快速核查：有证据支持' : 'LLM 核查：有证据支持'}
                     </span>
                   ) : (
                     <span className="badge badge--warn rounded-card bg-orange-tint px-2 py-0.5 text-[11.5px] text-orange shadow-hairline">

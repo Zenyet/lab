@@ -1,3 +1,4 @@
+import { requestFingerprint, cacheRequestAllowed } from '../../src/model-request'
 // 请求级装配的一半：把 callModel 逐层包上 retry / cache / fallback。
 // 顺序和 cli.ts 完全一致 —— withRetry 在最内层（先重试），withCache 包住它
 // （命中缓存就完全不进重试逻辑），withFallback 在最外层（主模型整体失败才切备用）。
@@ -22,7 +23,7 @@ export function buildCallModel(
       makeCallModel({ ...config, model }, registry, config.stream ? onText : undefined),
       { retries: config.maxRetries },
     )
-    if (cache) cm = withCache(cm, cache, model, onCacheHit)
+    if (cache) cm = withCache(cm, cache, requestFingerprint({ ...config, model }, registry), onCacheHit, { enabled: cacheRequestAllowed(config) })
     return cm
   }
 

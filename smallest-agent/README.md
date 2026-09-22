@@ -20,10 +20,20 @@
 
 桌面版现已支持从新对话启动只读的「理解项目」任务，查看文件依据、采用成果并导出 Markdown；附件会随消息发送并保存在历史中，知识库按需初始化。使用方式与当前边界见 [第一阶段交付说明](docs/product/2026-09-09-phase-one.md)。
 
+## Jev 辅助判断（可选）
+
+CLI 与桌面内置 Agent 现可接入 Jev 做答案核查、记忆筛选，默认关闭。桌面入口是“设置 → Agent 与工具 → Jev 辅助判断”；命令行自行配置 `TYPESAFE_API_KEY`。默认单次预算 $0.25、累计 $1，独立评估不需要聊天模型 Key。
+
+想直接体验，可使用设置页里的“Jev 场景体验”：输入一句评价、客户消息或任务请求，点击“让 Jev 判断”，查看分类、概率和用量。它只调用 Jev，无需读取项目文件或开启辅助功能。
+
+先运行 `pnpm jev:smoke` 检查本地配置与样例；加 `--live` 才发起真实调用。两项功能支持 `off / shadow / active`，正式快速路径需要先通过开发集和保留集评估。配置、评估与费用说明见 [Jev 使用说明](docs/product/2026-09-22-jev.md)。
+
 ## 快速开始
 
+推荐 Node **22.22.1**（也支持 Node 24）与 pnpm **11.19.0**，版本由 `.node-version` 和 `packageManager` 固定。
+
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 cp .env.example .env   # 填入 DeepSeek 的 key / baseURL / model
 
 # 命令行
@@ -33,17 +43,12 @@ pnpm dev "北京天气怎么样"
 pnpm dev:electron
 
 # 测试
-pnpm test              # CLI + 桌面版测试
+pnpm check             # 类型检查 + CLI/桌面版测试 + Electron 生产构建
 ```
 
-> **桌面版第一次跑报 `Error: Electron uninstall`？** pnpm 默认不执行依赖的
-> `postinstall`（安装时会提示 `Ignored build scripts`），而 Electron 靠那个脚本
-> 下载它约 300MB 的运行时二进制。`package.json` 里已经用 `pnpm.onlyBuiltDependencies`
-> 放行了它，正常 `pnpm install` 就够；万一仍然缺，手动补一次：
->
-> ```bash
-> node node_modules/electron/install.js
-> ```
+依赖构建许可放在 `pnpm-workspace.yaml`。桌面启动与预览命令会先用当前 Electron 包自带的 `install-electron` 检查运行时，缺失时从缓存恢复或下载；已安装时直接启动，避免新装依赖后出现 `Electron uninstall`。安装失败时先检查 Node/pnpm 版本和下载日志。父 Git 仓库的 `.github/workflows/smallest-agent.yml` 使用相同的安装与检查命令。
+
+可靠性改动、数据格式与恢复方法见 [2026-09-18 交付说明](docs/product/2026-09-18-reliability.md)。
 
 ## Stage 0 在做什么
 
@@ -61,12 +66,13 @@ RAG 不是新架构，只是注册表里多了一个 `search_notes` 工具——
 
 ## Stage 2 在做什么
 
-`runAgent` 开局把上次会话的 messages（存在 `.sessions/<id>.json`）塞回 system 与本轮 user 之间，跑完再存回——这就是「记忆」。
-历史超过 `MAX_CONTEXT_TOKENS`（粗估 ~4 字符/token）时，把 system 与最近 `KEEP_RECENT` 条之间的老消息用 DeepSeek 摘成一条「对话摘要」，省 token、不爆上下文。
+每轮请求使用系统提示、已有上下文和本次问题；完整对话保存在 `.sessions/<id>.json` 的 `messages` 字段，压缩视图单独保存在 `context`。旧的消息数组仍可读取，第一次写入新格式时保留原始备份。
+
+模型调用前都会检查 `MAX_CONTEXT_TOKENS`（默认 16384），预算包括正文、工具、附件估算和输出预留。超长工具结果提供分页读取入口，旧消息可摘要化，完整历史不被覆盖。无法缩减到预算内时在请求前明确报错。
 
 > 看记忆：`SESSION_ID=demo pnpm dev "我叫 Roy"` 再 `SESSION_ID=demo pnpm dev "我叫啥"`。
-> 看压缩：把 `MAX_CONTEXT_TOKENS` 调到很小（如 50），多聊几轮，trace/会话文件里会出现「【之前对话摘要】」。
-> 换新会话：换一个 `SESSION_ID`，或删掉 `.sessions/<id>.json`。
+> 看压缩：使用长对话或大工具结果；桌面端会显示压缩提示。过小的预算会被工具定义或单条输入占满。
+> 新会话可换一个 `SESSION_ID`。不要在运行中手动覆盖会话文件。
 
 ## Stage 3 在做什么
 
@@ -86,11 +92,11 @@ Skills 做成 `skills/*.md`：模型先 `list_skills` 看有哪些，需要时�
 三层可组合的生产包装套在 `callModel` 外面（agent 循环不变）：
 - `withRetry`：429/5xx/超时等瞬时错误指数退避重试。
 - `withFallback`：主模型连续失败 → 切到 `FALLBACK_MODEL`。
-- `withCache`：按 `sha256(model+messages)` 磁盘缓存 `ModelResult`，同样的请求第二次秒回、零 token。
+- `withCache`：按请求指纹缓存可复用的纯文本结果，排除时间戳；模型、地址、认证配置、工具定义和采样参数变化会隔离缓存。
 
 > 看缓存：同一问题在两个干净会话各跑一次——第二次会打印「🟢 LLM 缓存命中」、几乎瞬时。
 > `LLM_CACHE=0` 关缓存；`FALLBACK_MODEL=deepseek-reasoner` 配备用模型；`MAX_RETRIES=3` 调重试。
-> 缓存只增不删（无 TTL），清空用 `rm -rf .llm-cache`。每个模型按自己的 id 各自缓存。
+> 缓存有效期为 15 分钟；工具调用、已有工具观察、原生联网和明确时效问题不复用。旧缓存不会在新命名空间中命中；文件暂不自动回收，可在停止应用后清理 `.llm-cache`。
 
 ## Stage 4b 在做什么
 

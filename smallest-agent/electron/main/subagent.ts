@@ -1,3 +1,7 @@
+import { createContextManager } from '../../src/memory/context'
+import { makeSummarizer } from '../../src/memory/summarize'
+import { modelContext } from '../shared/model-context'
+import { ALL } from './vendors'
 // ============================================================================
 // subagent.ts —— task 工具：派生子 agent 跑一段子任务
 // ----------------------------------------------------------------------------
@@ -135,13 +139,24 @@ async function runOne(
   const config: Config = { ...d.baseConfig }
   if (agent.systemPrompt?.trim()) config.systemPrompt = agent.systemPrompt
   if (agent.model?.trim()) config.model = agent.model
+  const vendor = ALL.find((v) => v.baseUrl.replace(/\/+$/, '') === config.baseURL.replace(/\/+$/, ''))
+  if (vendor) config.maxContextTokens = Math.min(config.maxContextTokens,
+    modelContext(vendor.id, config.model) ?? Infinity, modelContext(vendor.id, config.fallbackModel) ?? Infinity)
 
   const run = d.runAgent ?? realRunAgent
   try {
+    const signal = d.token?.signal()
+    const summaryOutput = Math.min(512, Math.max(1, Math.floor(config.maxContextTokens / 8)))
+    const summarize = makeSummarizer(d.buildCallModel({ ...config, maxOutputTokens: summaryOutput }, {}),
+      Math.max(1, config.maxContextTokens - summaryOutput))
+    const manager = createContextManager(config, tools, summarize, { signal })
     const answer = await run(task, {
-      callModel: d.buildCallModel(config, tools),
-      tools,
+      callModel: d.buildCallModel({ ...config, maxOutputTokens: manager.outputTokens }, manager.registry),
+      tools: manager.registry,
       config,
+      signal,
+      token: d.token,
+      compact: manager.compact,
       // 不传 history：这就是「独立上下文」的全部实现 —— runAgent 每次调用
       // 自己新建 messages 数组，子 agent 看不到主 agent 聊过什么。
       // pi 用 `--no-session` 达到同一个效果。

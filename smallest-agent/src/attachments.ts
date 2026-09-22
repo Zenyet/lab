@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ContentPart, Message } from './types'
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -37,7 +38,7 @@ export function validateAttachments(raw: unknown): ContentPart[] {
 
 export function userMessage(text: string, attachments?: ContentPart[], timestamp = Date.now()): Message {
   return {
-    role: 'user', content: text, timestamp,
+    id: randomUUID(), role: 'user', content: text, timestamp,
     ...(attachments?.length ? { contentParts: [{ type: 'text' as const, text }, ...attachments] } : {}),
   }
 }

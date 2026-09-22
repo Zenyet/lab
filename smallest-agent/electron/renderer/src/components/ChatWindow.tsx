@@ -389,6 +389,7 @@ export function ChatWindow({
           </div>
         )}
         {chat.pendingApproval && <ApprovalCard request={chat.pendingApproval} onDecide={onDecide} />}
+        {chat.notice && <p role="status" className="text-[11.5px] text-ink-2">{chat.notice}</p>}
         {chat.error && (
           <p className="chat__error rounded-card bg-red-tint px-2.5 py-1.5 text-[12.5px] text-red shadow-hairline">
             {ERROR_TEXT[chat.error.code]}

@@ -47,6 +47,9 @@ const api = {
   // 返回「有没有受理」，不代表已经停了 —— 真停下来时会收到 onCancelled。
   cancelMessage: (sessionId: string): Promise<boolean> =>
     ipcRenderer.invoke(CH.cancelMessage, sessionId),
+  getJevStatus: (): Promise<import('../../src/decision/status').DecisionStatus> => ipcRenderer.invoke(CH.getJevStatus),
+  checkJev: (): Promise<import('../../src/decision/status').DecisionStatus> => ipcRenderer.invoke(CH.checkJev),
+  judgeJev: (input: import('../../src/decision/playground').PlaygroundInput): Promise<import('../../src/decision/status').DecisionStatus> => ipcRenderer.invoke(CH.judgeJev, input),
   getSettings: (): Promise<DesktopSettings> => ipcRenderer.invoke(CH.getSettings),
   getSettingsStatus: (): Promise<SettingsStatus> => ipcRenderer.invoke(CH.getSettingsStatus),
   checkConnection: (vendorId: string): Promise<ConnectionCheck> => ipcRenderer.invoke(CH.checkConnection, vendorId),
@@ -82,7 +85,7 @@ const api = {
   // 编辑重发前砍历史。nthUser 是「这条之前有几条用户消息」（0-based）——
   // 磁盘和界面的下标不是一一对应的，见 main/truncate.ts。
   // 返回砍完之后的历史，renderer 拿它重放界面，不自己推算。
-  truncateSession: (id: string, nthUser: number): Promise<Message[]> =>
+  truncateSession: (id: string, nthUser: number | string): Promise<Message[]> =>
     ipcRenderer.invoke(CH.truncateSession, id, nthUser),
   assignSession: (sessionId: string, projectId: string | null): Promise<ProjectsState> =>
     ipcRenderer.invoke(CH.assignSession, sessionId, projectId),

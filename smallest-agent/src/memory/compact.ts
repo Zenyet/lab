@@ -7,15 +7,16 @@
 // 解法（滑动窗口 + 摘要）：保留 system + 最近 K 条，把更老的消息喂给模型
 // 摘成一条 summary message，用少量 token 保住关键信息。
 //
-// 在 agent 循环里：compact 作为可选钩子注入 runAgent，在进循环之前调用，
-// 不改循环本体——这是「在循环周围加东西」的典型示例。
+// compact 作为可选钩子注入 runAgent，每次模型调用前执行。
+// CLI / Electron 使用 context.ts 的完整预算管理器；本文件保留基础估算和兼容接口。
 // ============================================================================
 
 import type { Message } from '../types'
+import { isTextAttachment, textAttachment } from '../attachments'
 
 // Summarize 是注入的摘要函数签名，由 makeSummarizer 实现；
 // 这里只依赖接口，compact 模块对「摘要用哪个模型」一无所知，便于测试替换。
-export type Summarize = (messages: Message[]) => Promise<string>
+export type Summarize = (messages: Message[], signal?: AbortSignal) => Promise<string>
 
 // 粗略估算 token 数：中文（CJK）约 1 token/字，其它（英文/符号）约 4 字符/token。
 // 够用即可，真实系统会用分词器。
@@ -23,11 +24,23 @@ const CJK = /[一-鿿㐀-䶿　-〿＀-￯]/g
 
 // estimateTokens 对外暴露，便于 cli 打印「当前上下文占用」或写测试断言。
 export function estimateTokens(messages: Message[]): number {
+  const textTokens = (text: string) => {
+    const cjk = (text.match(CJK) ?? []).length
+    return cjk + Math.ceil((text.length - cjk) / 4)
+  }
   let total = 0
   for (const m of messages) {
-    const cjk = (m.content.match(CJK) ?? []).length
-    const other = m.content.length - cjk
-    total += cjk + Math.ceil(other / 4)
+    if (m.contentParts?.length) {
+      if (!m.contentParts.some((p) => p.type === 'text')) total += textTokens(m.content)
+      for (const part of m.contentParts) {
+        if (part.type === 'text') total += textTokens(part.text)
+        else if (part.type === 'file' && isTextAttachment(part)) total += textTokens(textAttachment(part))
+        // Conservative fixed allowances, not base64/token equivalence; UI labels estimates.
+        else if (part.type === 'image') total += part.detail === 'low' ? 1024 : 8192
+        else total += 32768 // PDF page counts are unknown; avoid silently treating them as zero.
+      }
+    } else total += textTokens(m.content)
+    if (m.toolCalls?.length) total += textTokens(JSON.stringify(m.toolCalls))
   }
   return total
 }

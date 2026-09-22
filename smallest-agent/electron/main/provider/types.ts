@@ -92,6 +92,9 @@ export interface TurnRequest {
   sessionId: string
   /** 这一轮之前的历史。runner 从磁盘读好传进来 —— 持久化归 runner 管。 */
   history: Message[]
+  context?: Message[]
+  user?: Message
+  onCheckpoint?: (messages: Message[], context?: Message[]) => Promise<void>
   /**
    * 这一轮用哪份配置。runner 每轮读一次传进来，而不是 provider 自己读 ——
    * 一轮之内配置只该有一个真相（用户中途改设置不该让同一轮前后半段用两份）。
@@ -114,7 +117,7 @@ export interface TurnRequest {
    * 按 (provider, 模型) 缓存），而存盘钩子绑一个会话。rs 侧也是为这个把
    * on_complete 从构造挪到了 TurnRequest 上。
    */
-  onComplete: (messages: Message[]) => Promise<void>
+  onComplete: (messages: Message[], context?: Message[]) => Promise<void>
 }
 
 /** 一轮的结果。 */

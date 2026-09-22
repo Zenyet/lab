@@ -13,6 +13,7 @@ import { ContextMenu, CLOSED, type ContextMenuState } from './components/Context
 import { chatReducer, emptySession } from './chat-reducer'
 import { groupSessions } from '../../main/projects'
 import { api } from './api'
+import { confirmSettingsSaved } from './settings-save'
 import type {
   ApprovalDecision,
   DesktopSettings,
@@ -177,6 +178,7 @@ export function App() {
   // onSettingsChanged，那次覆盖是幂等的。
   const saveSettings = useCallback(async (patch: DesktopSettings, unset?: string[]) => {
     const next = await api.saveSettings(patch, unset)
+    confirmSettingsSaved(next, patch, unset)
     setSettings(next)
   }, [])
 
@@ -548,7 +550,7 @@ export function App() {
       // 复用 send() 而不是自己拼一遍：那条路上有必须做的事（乐观标 running、
       // 失败兜底成看得见的错误），抄一份必然漏掉其中一件。
       api
-        .truncateSession(currentId, nthUser)
+        .truncateSession(currentId, chat.messages[idx]?.id ?? nthUser)
         .then((truncated) => {
           // 用主进程返回的那份重放界面，而不是本地 slice 一刀 ——
           // 「砍完剩什么」的真相在磁盘那边（它按 user 锚点定位，

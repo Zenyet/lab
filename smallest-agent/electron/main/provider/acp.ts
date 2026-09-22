@@ -412,14 +412,10 @@ export function createAcpProvider(spec: AcpSpec, deps: AcpDeps): Provider & { di
         // 存盘。CLI 自己管它那侧的历史，但我们的会话文件也要有 ——
         // 侧边栏的标题、切回来时的历史回放都靠它。
         //
-        // 只存「用户问了什么 + 助手答了什么」：工具轨迹是 CLI 那侧的事，
-        // 我们拿到的形状（turn 填 0、args 常常是空）写进历史文件也重建不出来。
+        // Recorder 会合并协议中已经收到的工具观察，不推断 CLI 的内部上下文。
         await req.onComplete([
           ...req.history,
-          // 两条戳同一时刻：ACP 那侧不告诉我们提问是什么时候进去的，
-          // 只有「这一轮结束了」这一个时间点。宁可两条一样，
-          // 也不编一个更早的提问时刻。
-          userMessage(req.question, req.attachments),
+          req.user ?? userMessage(req.question, req.attachments),
           { role: 'assistant', content: answer, timestamp: Date.now() },
         ])
 
